@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 
@@ -9,6 +9,22 @@ export default function PairPage() {
   const [code, setCode] = useState<string | null>(null);
   const [entry, setEntry] = useState('');
   const [error, setError] = useState<string | null>(null);
+
+  // If a code was already created and the page was reloaded, recover it so the
+  // creator isn't stranded without their invite.
+  useEffect(() => {
+    (async () => {
+      const supabase = createClient();
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return;
+      const { data } = await supabase
+        .from('bonds')
+        .select('invite_code, user_b')
+        .eq('user_a', user.id)
+        .maybeSingle();
+      if (data && !data.user_b) setCode(data.invite_code);
+    })();
+  }, []);
 
   async function createInvite() {
     setError(null);
