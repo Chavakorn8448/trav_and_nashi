@@ -63,6 +63,13 @@ create policy "read self or partner profile" on public.profiles
 create policy "update own profile" on public.profiles
   for update using (id = auth.uid()) with check (id = auth.uid());
 
+-- Defense in depth on top of the row policy above: clients may only write the
+-- two onboarding columns. bond_id / widget_token / id are set exclusively by the
+-- SECURITY DEFINER pairing functions, so a user cannot re-point their profile at
+-- another couple's bond to read its profiles or creature_state.
+revoke update on public.profiles from anon, authenticated;
+grant update (timezone, display_name) on public.profiles to authenticated;
+
 create policy "read bond creature_state" on public.creature_state
   for select using (bond_id = public.my_bond_id());
 
