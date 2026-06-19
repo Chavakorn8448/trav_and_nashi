@@ -42,5 +42,10 @@ export default async function Home() {
     dayEndMin: bond.day_end_min,
   };
 
-  return <Creature bond={config} viewerId={user.id} names={names} />;
+  // Request-time clock seeds the creature's first render so SSR and the client's
+  // first paint agree (see Creature.tsx). Reading the clock here is intentional.
+  // eslint-disable-next-line react-hooks/purity
+  const initialNow = Date.now();
+
+  return <Creature bond={config} viewerId={user.id} names={names} initialNow={initialNow} />;
 }

@@ -11,7 +11,12 @@ export default function OnboardingPage() {
   const [name, setName] = useState('');
   const options = timezoneOptions();
 
-  useEffect(() => setTz(guessTimezone()), []);
+  useEffect(() => {
+    // The device's timezone is only knowable on the client; SSR/first paint
+    // uses the Asia/Bangkok default, then we sync to the real zone on mount.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setTz(guessTimezone());
+  }, []);
 
   async function save() {
     const supabase = createClient();

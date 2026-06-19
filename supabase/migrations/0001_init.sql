@@ -1,3 +1,7 @@
+-- pgcrypto (in the extensions schema on Supabase) provides gen_random_bytes,
+-- used for an unguessable widget token.
+create extension if not exists pgcrypto with schema extensions;
+
 -- ---------- tables ----------
 create table public.bonds (
   id              uuid primary key default gen_random_uuid(),
@@ -16,7 +20,7 @@ create table public.profiles (
   display_name  text,
   timezone      text,
   bond_id       uuid references public.bonds(id),
-  widget_token  text unique default md5(random()::text || clock_timestamp()::text),
+  widget_token  text unique default encode(extensions.gen_random_bytes(16), 'hex'),
   created_at    timestamptz not null default now()
 );
 
@@ -28,6 +32,15 @@ create table public.creature_state (
   updated_at     timestamptz not null default now()
 );
 
+-- Two-person app: only these emails may ever create an account. Seed it once
+-- (see README) BEFORE either partner signs in, or nobody can sign up.
+create table public.allowed_emails (
+  email text primary key
+);
+-- RLS on with no policy: the allowlist is invisible to clients; only the
+-- SECURITY DEFINER trigger and the service role can read it.
+alter table public.allowed_emails enable row level security;
+
 -- ---------- helper: current user's bond ----------
 create or replace function public.my_bond_id()
 returns uuid language sql stable security definer set search_path = public as $$
@@ -38,6 +51,15 @@ $$;
 create or replace function public.handle_new_user()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin
+  -- Reject any signup whose email isn't on the allowlist. Raising here aborts
+  -- the auth.users insert, so no stray accounts can be created (enforced in the
+  -- database, not just the client, so a leaked anon key can't bypass it).
+  if new.email is null
+     or not exists (
+       select 1 from public.allowed_emails where lower(email) = lower(new.email)
+     ) then
+    raise exception 'signups are restricted to invited users';
+  end if;
   insert into public.profiles (id) values (new.id) on conflict do nothing;
   return new;
 end; $$;

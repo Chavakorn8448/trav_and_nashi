@@ -3,12 +3,15 @@
 import { useEffect, useState } from 'react';
 import { creatureStateAt, type BondConfig } from '@/lib/creature/state';
 
-export function Creature({ bond, viewerId, names }: {
+export function Creature({ bond, viewerId, names, initialNow }: {
   bond: BondConfig;
   viewerId: string;
   names: Record<string, string>;
+  initialNow: number;
 }) {
-  const [now, setNow] = useState(() => new Date());
+  // Seed from the server's timestamp so the first client render matches SSR
+  // (no hydration mismatch right at a handoff boundary); then tick on the client.
+  const [now, setNow] = useState(() => new Date(initialNow));
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 60_000);
     return () => clearInterval(t);
