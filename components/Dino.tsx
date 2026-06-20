@@ -25,7 +25,7 @@ export function Dino({
       type="button"
       onClick={onFeed}
       aria-label={canFeedNow ? 'Feed the dino' : 'Pet the dino'}
-      className="relative grid place-items-center bg-transparent border-0 cursor-pointer outline-none"
+      className="relative grid place-items-center bg-transparent border-0 cursor-pointer rounded-full outline-none focus-visible:ring-2 focus-visible:ring-amber-200/40"
     >
       <div
         className="creature-glow transition-opacity duration-700"
