@@ -25,6 +25,19 @@ export default async function Home() {
 
   if (!bond?.user_b || !bond.day_anchor_user || !bond.anchor_tz) redirect('/pair');
 
+  const { data: dino } = await supabase
+    .from('creature_state')
+    .select('growth_points, fed_morning_on, fed_night_on, last_tended_at')
+    .eq('bond_id', me.bond_id)
+    .single();
+
+  const initialDino = {
+    growthPoints: dino?.growth_points ?? 0,
+    fedMorningOn: dino?.fed_morning_on ?? null,
+    fedNightOn: dino?.fed_night_on ?? null,
+    lastTendedAt: dino?.last_tended_at ?? null,
+  };
+
   const { data: profiles } = await supabase
     .from('profiles')
     .select('id, display_name')
@@ -47,5 +60,13 @@ export default async function Home() {
   // eslint-disable-next-line react-hooks/purity
   const initialNow = Date.now();
 
-  return <Creature bond={config} viewerId={user.id} names={names} initialNow={initialNow} />;
+  return (
+    <Creature
+      bond={config}
+      viewerId={user.id}
+      names={names}
+      initialNow={initialNow}
+      initialDino={initialDino}
+    />
+  );
 }

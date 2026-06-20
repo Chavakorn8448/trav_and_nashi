@@ -1,36 +1,99 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { createClient } from '@/lib/supabase/client';
 import { creatureStateAt, type BondConfig } from '@/lib/creature/state';
+import {
+  stageAt,
+  livelinessAt,
+  canFeed,
+  type DinoSnapshot,
+} from '@/lib/creature/growth';
+import { Dino } from './Dino';
 
-export function Creature({ bond, viewerId, names, initialNow }: {
+function snapFromRow(row: {
+  growth_points: number;
+  fed_morning_on: string | null;
+  fed_night_on: string | null;
+  last_tended_at: string | null;
+}): DinoSnapshot {
+  return {
+    growthPoints: row.growth_points,
+    fedMorningOn: row.fed_morning_on,
+    fedNightOn: row.fed_night_on,
+    lastTendedAt: row.last_tended_at,
+  };
+}
+
+export function Creature({
+  bond,
+  viewerId,
+  names,
+  initialNow,
+  initialDino,
+}: {
   bond: BondConfig;
   viewerId: string;
   names: Record<string, string>;
   initialNow: number;
+  initialDino: DinoSnapshot;
 }) {
-  // Seed from the server's timestamp so the first client render matches SSR
-  // (no hydration mismatch right at a handoff boundary); then tick on the client.
   const [now, setNow] = useState(() => new Date(initialNow));
+  const [dino, setDino] = useState<DinoSnapshot>(initialDino);
+  const [justGrew, setJustGrew] = useState(false);
+  const prevStageIndex = useRef(stageAt(initialDino.growthPoints).index);
+
+  // Tick the clock so liveliness/daylight stay correct without a reload.
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 60_000);
     return () => clearInterval(t);
   }, []);
 
-  const state = creatureStateAt(bond, now);
-  const withViewer = state.ownerUserId === viewerId;
-  const label = withViewer ? 'With you' : `With ${names[state.ownerUserId] ?? 'them'}`;
+  function applySnapshot(next: DinoSnapshot) {
+    const grew = stageAt(next.growthPoints).index > prevStageIndex.current;
+    prevStageIndex.current = stageAt(next.growthPoints).index;
+    setDino(next);
+    if (grew) {
+      setJustGrew(true);
+      setTimeout(() => setJustGrew(false), 4000);
+    }
+  }
+
+  // On open: record presence (may grant the daily mutual bonus) and refresh state.
+  useEffect(() => {
+    (async () => {
+      const supabase = createClient();
+      const { data } = await supabase.rpc('touch_presence');
+      if (data) applySnapshot(snapFromRow(data));
+    })();
+  }, []);
+
+  async function feed() {
+    const supabase = createClient();
+    const { data } = await supabase.rpc('feed_dino');
+    if (data) applySnapshot(snapFromRow(data));
+  }
+
+  const stage = stageAt(dino.growthPoints);
+  const liveliness = livelinessAt(
+    dino.lastTendedAt ? new Date(dino.lastTendedAt) : null,
+    now,
+  );
+  const canFeedNow = canFeed(dino.fedMorningOn, dino.fedNightOn, bond.anchorTz, now);
+
+  const owner = creatureStateAt(bond, now);
+  const withViewer = owner.ownerUserId === viewerId;
+  const label = withViewer ? 'With you' : `With ${names[owner.ownerUserId] ?? 'them'}`;
 
   return (
     <main className="min-h-dvh grid place-items-center">
       <div className="flex flex-col items-center gap-10">
-        <div
-          className="creature-glow h-40 w-40 rounded-full"
-          style={{
-            background:
-              'radial-gradient(circle, rgba(255,214,170,0.95) 0%, rgba(255,180,120,0.35) 40%, rgba(255,160,90,0.0) 70%)',
-            filter: 'blur(2px)',
-          }}
+        <Dino
+          stage={stage}
+          liveliness={liveliness}
+          canFeedNow={canFeedNow}
+          justGrew={justGrew}
+          onFeed={feed}
         />
         <p className="text-sm tracking-widest uppercase text-neutral-500">{label}</p>
       </div>
