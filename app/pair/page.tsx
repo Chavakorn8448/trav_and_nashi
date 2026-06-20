@@ -10,21 +10,52 @@ export default function PairPage() {
   const [entry, setEntry] = useState('');
   const [error, setError] = useState<string | null>(null);
 
-  // If a code was already created and the page was reloaded, recover it so the
-  // creator isn't stranded without their invite.
+  // On load: if we're already in a complete bond (as creator or joiner), go to
+  // the creature. If we created an invite that's still open, recover the code so
+  // the creator isn't stranded after a reload.
   useEffect(() => {
     (async () => {
       const supabase = createClient();
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
+      const { data: me } = await supabase
+        .from('profiles')
+        .select('bond_id')
+        .eq('id', user.id)
+        .single();
+      if (!me?.bond_id) return; // not in any bond yet — show create/join UI
+      const { data: bond } = await supabase
+        .from('bonds')
+        .select('invite_code, user_a, user_b')
+        .eq('id', me.bond_id)
+        .single();
+      if (bond?.user_b) { router.replace('/'); return; } // bond complete
+      if (bond && bond.user_a === user.id) setCode(bond.invite_code); // still waiting
+    })();
+  }, [router]);
+
+  // While waiting as the creator, there's no realtime in Phase 1, so poll for the
+  // partner joining and advance to the creature as soon as they do.
+  useEffect(() => {
+    if (!code) return;
+    const supabase = createClient();
+    let active = true;
+    const t = setInterval(async () => {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user || !active) return;
       const { data } = await supabase
         .from('bonds')
-        .select('invite_code, user_b')
+        .select('user_b')
         .eq('user_a', user.id)
         .maybeSingle();
-      if (data && !data.user_b) setCode(data.invite_code);
-    })();
-  }, []);
+      if (data?.user_b && active) {
+        active = false;
+        clearInterval(t);
+        router.replace('/');
+      }
+    }, 3000);
+    return () => { active = false; clearInterval(t); };
+  }, [code, router]);
 
   async function createInvite() {
     setError(null);
