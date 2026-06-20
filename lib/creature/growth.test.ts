@@ -70,3 +70,47 @@ describe('livelinessAt', () => {
     expect(livelinessAt(future, t0)).toBe(1);
   });
 });
+
+import { feedSlotAt, bondDay, canFeed } from './growth';
+
+const BKK = 'Asia/Bangkok'; // UTC+7, no DST
+
+describe('feedSlotAt (anchor-tz noon split)', () => {
+  it('is morning before anchor-tz noon, night at/after noon', () => {
+    expect(feedSlotAt(BKK, new Date('2026-06-20T04:59:00Z'))).toBe('morning'); // 11:59 BKK
+    expect(feedSlotAt(BKK, new Date('2026-06-20T05:00:00Z'))).toBe('night');   // 12:00 BKK
+    expect(feedSlotAt(BKK, new Date('2026-06-19T18:00:00Z'))).toBe('morning'); // 01:00 BKK
+  });
+});
+
+describe('bondDay (anchor-tz calendar date)', () => {
+  it('formats the local date in the anchor timezone', () => {
+    expect(bondDay(BKK, new Date('2026-06-20T12:00:00Z'))).toBe('2026-06-20'); // 19:00 BKK
+    // 23:30 UTC is already the next day in BKK (06:30 +1)
+    expect(bondDay(BKK, new Date('2026-06-20T23:30:00Z'))).toBe('2026-06-21');
+  });
+});
+
+describe('canFeed (two slots per bond-day)', () => {
+  const at = new Date('2026-06-20T03:00:00Z'); // 10:00 BKK -> morning, bond-day 2026-06-20
+
+  it('allows a feed when this slot has not been used today', () => {
+    expect(canFeed(null, null, BKK, at)).toBe(true);
+    expect(canFeed('2026-06-19', null, BKK, at)).toBe(true); // yesterday's morning doesn't block
+  });
+
+  it('blocks a second feed in the same slot on the same bond-day', () => {
+    expect(canFeed('2026-06-20', null, BKK, at)).toBe(false); // morning already used today
+  });
+
+  it('the night slot is independent of the morning slot', () => {
+    const night = new Date('2026-06-20T13:00:00Z'); // 20:00 BKK -> night
+    expect(canFeed('2026-06-20', null, BKK, night)).toBe(true);  // morning used, night free
+    expect(canFeed('2026-06-20', '2026-06-20', BKK, night)).toBe(false); // both used
+  });
+
+  it('resets the next bond-day', () => {
+    const tomorrow = new Date('2026-06-21T03:00:00Z'); // 10:00 BKK next day -> morning
+    expect(canFeed('2026-06-20', '2026-06-20', BKK, tomorrow)).toBe(true);
+  });
+});

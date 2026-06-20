@@ -2,6 +2,8 @@
 // module: growth points -> stage (monotonic), and a separate recovering
 // "liveliness" so neglect only dims and never reduces progress.
 
+import { localMinutesOfDay } from './engine';
+
 export interface Stage {
   name: string;
   index: number;
@@ -42,4 +44,45 @@ export function livelinessAt(lastTendedAt: Date | null, now: Date): number {
   if (elapsed <= 0) return 1;
   const v = 1 - elapsed / LIVELINESS_WINDOW_MS;
   return Math.max(0, Math.min(1, v));
+}
+
+export type FeedSlot = 'morning' | 'night';
+
+/** Snapshot the client derives from a creature_state row (camelCase). */
+export interface DinoSnapshot {
+  growthPoints: number;
+  fedMorningOn: string | null; // 'YYYY-MM-DD' (anchor-tz) or null
+  fedNightOn: string | null;
+  lastTendedAt: string | null; // ISO timestamp or null
+}
+
+/** Morning before anchor-tz noon, night at/after. Shared boundary for both partners. */
+export function feedSlotAt(anchorTz: string, at: Date): FeedSlot {
+  return localMinutesOfDay(anchorTz, at) < 720 ? 'morning' : 'night';
+}
+
+/** Calendar date 'YYYY-MM-DD' in the anchor timezone — the unambiguous bond-day. */
+export function bondDay(anchorTz: string, at: Date): string {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: anchorTz,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(at);
+  const y = parts.find((p) => p.type === 'year')!.value;
+  const m = parts.find((p) => p.type === 'month')!.value;
+  const d = parts.find((p) => p.type === 'day')!.value;
+  return `${y}-${m}-${d}`;
+}
+
+/** True iff the current slot has not yet been fed on the current bond-day. */
+export function canFeed(
+  fedMorningOn: string | null,
+  fedNightOn: string | null,
+  anchorTz: string,
+  at: Date,
+): boolean {
+  const today = bondDay(anchorTz, at);
+  const usedOn = feedSlotAt(anchorTz, at) === 'morning' ? fedMorningOn : fedNightOn;
+  return usedOn !== today;
 }
