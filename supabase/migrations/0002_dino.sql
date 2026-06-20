@@ -33,7 +33,6 @@ declare
   v_today   date;
   v_a_date  date;
   v_b_date  date;
-  v_award   date;
   v_row     public.creature_state%rowtype;
 begin
   if v_uid is null then raise exception 'not authenticated'; end if;
@@ -51,14 +50,14 @@ begin
 
   select last_present_date into v_a_date from profiles where id = v_a;
   select last_present_date into v_b_date from profiles where id = v_b;
-  select presence_award_date into v_award from creature_state where bond_id = v_bond;
 
-  if v_a_date = v_today and v_b_date = v_today and v_award is distinct from v_today then
+  if v_a_date = v_today and v_b_date = v_today then
     update creature_state
        set growth_points       = growth_points + 1,
            presence_award_date = v_today,
            last_tended_at      = now()
-     where bond_id = v_bond;
+     where bond_id = v_bond
+       and presence_award_date is distinct from v_today;
   end if;
 
   select * into v_row from creature_state where bond_id = v_bond;
@@ -75,6 +74,7 @@ declare
   v_uid   uuid := auth.uid();
   v_bond  uuid;
   v_tz    text;
+  v_b     uuid;
   v_today date;
   v_slot  text;
   v_row   public.creature_state%rowtype;
@@ -82,8 +82,11 @@ begin
   if v_uid is null then raise exception 'not authenticated'; end if;
   select bond_id into v_bond from profiles where id = v_uid;
   if v_bond is null then raise exception 'no bond'; end if;
-  select anchor_tz into v_tz from bonds where id = v_bond;
-  if v_tz is null then raise exception 'bond not configured'; end if;
+  select anchor_tz, user_b into v_tz, v_b from bonds where id = v_bond;
+  if v_tz is null or v_b is null then
+    select * into v_row from creature_state where bond_id = v_bond;
+    return v_row;
+  end if;
 
   v_today := (now() at time zone v_tz)::date;
   v_slot  := case when extract(hour from (now() at time zone v_tz)) < 12
