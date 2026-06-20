@@ -73,12 +73,21 @@ GP accrues two ways, both strictly additive (the engine never subtracts):
   the same **bond-day** — the calendar date in the bond's `anchor_tz`, so both
   partners share one unambiguous day boundary — the bond earns a presence bonus,
   **once per bond-day**.
-- **Feeding/petting.** A feed grants GP, but is **rate-limited by a cooldown** so
-  it is a ritual, not a clicker. The pure predicate:
+- **Feeding/petting.** A feed grants GP, but is capped at **two feeds per
+  bond-day — one morning, one night** (breakfast and dinner), so tapping can never
+  fast-grow the dino. Each bond-day has two **feed slots**; each slot may be used
+  once. The slot for "now" is a pure function of the anchor-timezone clock, split
+  at noon:
 
   ```
-  canFeed(lastFedAt: Date | null, now: Date): boolean   // now - lastFedAt >= COOLDOWN
+  feedSlotAt(anchorTz, now): 'morning' | 'night'   // morning = 00:00–11:59, night = 12:00–23:59 (anchor-tz)
+  canFeed(fedMorningOn, fedNightOn, anchorTz, now): boolean
+      // true iff the current slot's last-used bond-day is not today
   ```
+
+  Because the slot boundary uses the same anchor-tz bond-day as presence, both
+  partners share one unambiguous "morning"/"night" split. Feeding-driven growth is
+  therefore capped at `2 × FEED_GP` per bond-day, no matter how many taps.
 
 ### 4.2 Liveliness — current mood (ephemeral, never affects progress)
 
@@ -97,9 +106,10 @@ progress" true by construction.
 
 ### 4.3 Tunable constants (defaults; adjustable without code restructure)
 
-`PRESENCE_BONUS_GP`, `FEED_GP`, `FEED_COOLDOWN`, the `STAGES` thresholds, and the
-liveliness decay window are named constants in the module. Defaults are chosen so
-that, with steady mutual presence + daily feeding, adulthood takes on the order of
+`PRESENCE_BONUS_GP`, `FEED_GP`, the `STAGES` thresholds, and the liveliness decay
+window are named constants in the module. The feed cap is fixed at two slots per
+bond-day (morning/night, split at anchor-tz noon). Defaults are chosen so that,
+with steady mutual presence + both daily feeds, adulthood takes on the order of
 weeks-to-months ("a real journey"). Numbers can be tuned after playtesting; the
 shapes and invariants above are fixed.
 
@@ -108,8 +118,10 @@ shapes and invariants above are fixed.
 Reuse the existing per-bond `creature_state` row (keyed by `bond_id`). Add:
 
 - `growth_points int not null default 0`
-- `last_fed_at timestamptz`
-- `last_tended_at timestamptz`
+- `fed_morning_on date` — the bond-day the morning feed slot was last used.
+- `fed_night_on date` — the bond-day the night feed slot was last used.
+- `last_tended_at timestamptz` — last feed or mutual-presence moment (drives
+  liveliness only).
 - `presence_award_date date` — the bond-day the daily mutual-presence bonus was
   last granted (idempotency guard).
 
@@ -134,24 +146,27 @@ Consistent with the invariant *"all writes to `creature_state` go through
   not already the current bond-day, it adds `PRESENCE_BONUS_GP` to `growth_points`,
   sets `presence_award_date = current bond-day`, and stamps `last_tended_at`.
   Idempotent per bond-day; safe to call on every open.
-- **`feed_dino()`** — enforces the cooldown **server-side** (`canFeed` logic in
-  SQL), and on success adds `FEED_GP`, stamps `last_fed_at` and `last_tended_at`.
-  Returns the updated snapshot. A leaked anon key cannot spam-grow the dino.
+- **`feed_dino()`** — computes the current slot (`feedSlotAt`, anchor-tz) and
+  enforces the two-slots-per-bond-day rule **server-side**: if that slot's
+  `fed_*_on` column already equals today's bond-day, it is a no-op (the dino is
+  already fed for this slot). Otherwise it adds `FEED_GP`, sets that slot's
+  `fed_*_on` to today's bond-day, and stamps `last_tended_at`. Returns the updated
+  snapshot. A leaked anon key cannot exceed two feeds per bond-day.
 
 Both are scoped to the caller's bond via the existing `my_bond_id()` helper. RLS
 continues to scope all reads to bond membership. **Either** partner may feed, at
 any time (both contribute; simplest and warmest).
 
-The cooldown decision lives in the unit-tested pure module (`canFeed`) so the rule
-is verifiable; the RPC enforces it authoritatively in SQL.
+The slot decision lives in the unit-tested pure module (`feedSlotAt` / `canFeed`)
+so the rule is verifiable; the RPC enforces it authoritatively in SQL.
 
 ## 7. Server truth + client re-derivation (same pattern as daylight)
 
 On open, the client:
 
 1. calls `touch_presence()` (records presence, maybe awards the daily bonus),
-2. reads `creature_state` (`growth_points`, `last_fed_at`, `last_tended_at`) and
-   the bond,
+2. reads `creature_state` (`growth_points`, `fed_morning_on`, `fed_night_on`,
+   `last_tended_at`) and the bond,
 3. derives `stageAt(growth_points)` and `livelinessAt(last_tended_at, now)`
    locally and renders, ticking on the existing 60s clock.
 
@@ -169,8 +184,9 @@ both partners); only *which partner currently holds it* follows daylight.
 - **Brightness/posture reflect liveliness** — dozing/dim when low, perky/bright
   when high — never a sad or sick state, only "asleep" vs "awake."
 - A gentle **feed affordance**: tapping the dino calls `feed_dino()` and plays a
-  small happy eat animation. When on cooldown, the tap is a soft pet (a wiggle),
-  not an error.
+  small happy eat animation. When this slot is already fed (the dino's had its
+  morning or night meal), the tap is a soft pet (a contented wiggle), never an
+  error or a "you can't" — `canFeed` lets the UI show the affordance accordingly.
 - **Stage-ups** are a small, quiet celebratory moment when a GP threshold is
   crossed — the only growth "event" surfaced, and never as a number.
 - The art is a **swappable layer** (`dinoArt(stage)` returning the SVG/asset), so
@@ -197,10 +213,12 @@ through the dino's changing form and the occasional stage-up moment.
 - **Pure module `lib/creature/growth.ts` — TDD, mandatory.** Cover: `stageAt`
   threshold boundaries and monotonicity (GP never maps backward); `livelinessAt`
   decay, recovery, and `[0,1]` clamping (never negative, never > 1, recovers on
-  tend); `canFeed` at/around the cooldown boundary; presence-day boundary logic.
+  tend); `feedSlotAt` at the noon boundary and `canFeed` for each slot (used vs
+  fresh, and the next-bond-day reset); presence-day boundary logic.
 - **RPC behavior** (`touch_presence`, `feed_dino`) is validated by SQL/integration
-  checks: daily-bonus idempotency (second call same day is a no-op), cooldown
-  enforcement, and that neither RPC ever lowers `growth_points`.
+  checks: daily-bonus idempotency (second call same bond-day is a no-op), the
+  two-slots-per-bond-day feed cap (a third feed, or a second feed in the same slot,
+  is a no-op), and that neither RPC ever lowers `growth_points`.
 - The existing daylight engine tests are untouched and must continue to pass.
 
 ## 11. Phasing (nests into the existing roadmap)
@@ -221,7 +239,8 @@ through the dino's changing form and the occasional stage-up moment.
 - The dino's stage is a pure function of `growth_points` and can only advance.
 - Going dark for days lowers only liveliness; on return, GP/stage are intact and
   liveliness recovers — at no point does the UI present sadness, sickness, or death.
-- Feeding is server-rate-limited; a client cannot grow the dino past the cooldown.
+- Feeding is capped server-side at two feeds per bond-day (one morning, one
+  night); a client cannot exceed it no matter how many taps it sends.
 - The mutual-presence bonus is granted at most once per bond-day (anchor-tz date).
 - Both partners always see the same stage and liveliness; only the "which side"
   label follows daylight.
