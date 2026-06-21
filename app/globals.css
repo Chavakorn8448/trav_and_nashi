@@ -46,3 +46,11 @@ body {
 }
 .dino-fed { animation: dino-fed 600ms ease-out; }
 .dino-pet { animation: dino-pet 500ms ease-in-out; }
+
+/* The little "I'm full" note that pops in when the dino's already fed.
+   Positioning lives in the element's classes; this only fades it in. */
+@keyframes dino-msg {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+.dino-msg { animation: dino-msg 180ms ease-out; }

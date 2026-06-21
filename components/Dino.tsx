@@ -10,6 +10,7 @@ export function Dino({
   justGrew,
   pulseKey,
   pulseKind,
+  message,
   onFeed,
 }: {
   stage: Stage;
@@ -18,6 +19,7 @@ export function Dino({
   justGrew: boolean;
   pulseKey: number;
   pulseKind: 'fed' | 'pet' | null;
+  message: string | null;
   onFeed: () => void;
 }) {
   // Low liveliness reads as "asleep/dim" — never sad or sick. Opacity floors at
@@ -44,6 +46,11 @@ export function Dino({
       {justGrew && (
         <span className="pointer-events-none absolute -top-2 text-lg select-none animate-pulse">
           ✨
+        </span>
+      )}
+      {message && (
+        <span className="dino-msg pointer-events-none absolute left-1/2 top-0 -translate-x-1/2 -translate-y-[150%] whitespace-nowrap rounded-full bg-neutral-800/85 px-3 py-1 text-xs text-neutral-200 ring-1 ring-white/10">
+          {message}
         </span>
       )}
     </button>

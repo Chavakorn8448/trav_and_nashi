@@ -43,6 +43,8 @@ export function Creature({
   const [justGrew, setJustGrew] = useState(false);
   const [pulseKey, setPulseKey] = useState(0);
   const [pulseKind, setPulseKind] = useState<'fed' | 'pet' | null>(null);
+  const [fullMsg, setFullMsg] = useState(false);
+  const fullTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const prevStageIndex = useRef(stageAt(initialDino.growthPoints).index);
 
   // Tick the clock so liveliness/daylight stay correct without a reload.
@@ -77,9 +79,17 @@ export function Creature({
     if (data) {
       const next = snapFromRow(data);
       applySnapshot(next);
-      // A bigger "fed" bounce if it actually grew, else a soft "pet" wobble —
-      // either way the tap visibly registers. Bump the key to replay the animation.
-      setPulseKind(next.growthPoints > before ? 'fed' : 'pet');
+      if (next.growthPoints > before) {
+        // It ate and grew — a happy bounce.
+        setPulseKind('fed');
+        setFullMsg(false);
+      } else {
+        // Already fed this slot — a contented pet plus an "I'm full" note.
+        setPulseKind('pet');
+        setFullMsg(true);
+        if (fullTimer.current) clearTimeout(fullTimer.current);
+        fullTimer.current = setTimeout(() => setFullMsg(false), 2200);
+      }
       setPulseKey((k) => k + 1);
     }
   }
@@ -105,6 +115,7 @@ export function Creature({
           justGrew={justGrew}
           pulseKey={pulseKey}
           pulseKind={pulseKind}
+          message={fullMsg ? "I'm full!" : null}
           onFeed={feed}
         />
         <p className="text-sm tracking-widest uppercase text-neutral-500">{label}</p>
