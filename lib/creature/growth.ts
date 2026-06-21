@@ -10,14 +10,14 @@ export interface Stage {
   minGp: number;
 }
 
-/** Ascending by minGp; first stage is the egg at 0. Thresholds are tunable. */
+/** Ascending by minGp; first stage is the baby dino at 0. Thresholds are tunable. */
 export const STAGES: Stage[] = [
-  { name: 'egg', index: 0, minGp: 0 },
-  { name: 'hatchling', index: 1, minGp: 6 },
-  { name: 'juvenile', index: 2, minGp: 21 },
-  { name: 'teen', index: 3, minGp: 60 },
-  { name: 'adult', index: 4, minGp: 150 },
-  { name: 'elder', index: 5, minGp: 360 },
+  { name: 'baby', index: 0, minGp: 0 },
+  { name: 'juvenile', index: 1, minGp: 6 },
+  { name: 'teen', index: 2, minGp: 21 },
+  { name: 'adult', index: 3, minGp: 60 },
+  { name: 'elder', index: 4, minGp: 150 },
+  { name: 'ancient', index: 5, minGp: 360 },
 ];
 
 /** GP granted once per bond-day when both partners show up. */

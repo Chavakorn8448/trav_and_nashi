@@ -12,8 +12,8 @@ describe('STAGES', () => {
 });
 
 describe('stageAt', () => {
-  it('returns the egg at 0 GP', () => {
-    expect(stageAt(0).name).toBe('egg');
+  it('returns the baby at 0 GP', () => {
+    expect(stageAt(0).name).toBe('baby');
     expect(stageAt(0).index).toBe(0);
   });
 
@@ -36,7 +36,7 @@ describe('stageAt', () => {
     }
   });
 
-  it('treats negative/garbage GP as the egg, never crashing', () => {
+  it('treats negative/garbage GP as the baby, never crashing', () => {
     expect(stageAt(-5).index).toBe(0);
   });
 });

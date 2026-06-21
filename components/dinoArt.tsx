@@ -7,21 +7,9 @@ import type { Stage } from '@/lib/creature/growth';
 const GLOW = 'rgba(255,214,170,0.95)';
 const BODY = '#f0b27a';
 const BODY_DK = '#d68b4a';
-const EGG = '#f3ddc2';
-
 export function dinoArt(stage: Stage): ReactNode {
-  if (stage.index === 0) {
-    return (
-      <svg viewBox="0 0 160 160" width="160" height="160" aria-hidden>
-        <ellipse cx="80" cy="92" rx="42" ry="54" fill={EGG} />
-        <ellipse cx="68" cy="78" rx="9" ry="13" fill="#fff" opacity="0.5" />
-        <circle cx="92" cy="104" r="6" fill={BODY} opacity="0.55" />
-        <circle cx="74" cy="116" r="4" fill={BODY} opacity="0.55" />
-      </svg>
-    );
-  }
-  // Grow with stage: scale up and lengthen the neck/tail as index rises.
-  const s = 0.7 + stage.index * 0.12; // 0.82 .. 1.3
+  // Always a dino now (no egg) — it grows from a small baby as stage.index rises.
+  const s = 0.6 + stage.index * 0.13; // baby 0.6 .. ancient 1.25
   return (
     <svg viewBox="0 0 160 160" width="160" height="160" aria-hidden>
       <g transform={`translate(80 96) scale(${s}) translate(-80 -96)`}>
