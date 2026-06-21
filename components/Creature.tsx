@@ -41,6 +41,8 @@ export function Creature({
   const [now, setNow] = useState(() => new Date(initialNow));
   const [dino, setDino] = useState<DinoSnapshot>(initialDino);
   const [justGrew, setJustGrew] = useState(false);
+  const [pulseKey, setPulseKey] = useState(0);
+  const [pulseKind, setPulseKind] = useState<'fed' | 'pet' | null>(null);
   const prevStageIndex = useRef(stageAt(initialDino.growthPoints).index);
 
   // Tick the clock so liveliness/daylight stay correct without a reload.
@@ -70,8 +72,16 @@ export function Creature({
 
   async function feed() {
     const supabase = createClient();
+    const before = dino.growthPoints;
     const { data } = await supabase.rpc('feed_dino');
-    if (data) applySnapshot(snapFromRow(data));
+    if (data) {
+      const next = snapFromRow(data);
+      applySnapshot(next);
+      // A bigger "fed" bounce if it actually grew, else a soft "pet" wobble —
+      // either way the tap visibly registers. Bump the key to replay the animation.
+      setPulseKind(next.growthPoints > before ? 'fed' : 'pet');
+      setPulseKey((k) => k + 1);
+    }
   }
 
   const stage = stageAt(dino.growthPoints);
@@ -93,6 +103,8 @@ export function Creature({
           liveliness={liveliness}
           canFeedNow={canFeedNow}
           justGrew={justGrew}
+          pulseKey={pulseKey}
+          pulseKind={pulseKind}
           onFeed={feed}
         />
         <p className="text-sm tracking-widest uppercase text-neutral-500">{label}</p>

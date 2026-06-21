@@ -30,3 +30,19 @@ body {
   50%      { opacity: 1;    transform: scale(1.02); }
 }
 .creature-glow { animation: breathe 7s ease-in-out infinite; }
+
+/* Feed feedback: a happy bounce when the dino actually grows, a softer wobble
+   when it's already fed (a contented pet). Both play once per tap. */
+@keyframes dino-fed {
+  0%   { transform: scale(1); }
+  35%  { transform: scale(1.14) translateY(-4px); }
+  60%  { transform: scale(0.96); }
+  100% { transform: scale(1); }
+}
+@keyframes dino-pet {
+  0%, 100% { transform: rotate(0deg); }
+  30%      { transform: rotate(-4deg); }
+  70%      { transform: rotate(4deg); }
+}
+.dino-fed { animation: dino-fed 600ms ease-out; }
+.dino-pet { animation: dino-pet 500ms ease-in-out; }

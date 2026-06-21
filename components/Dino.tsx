@@ -8,17 +8,22 @@ export function Dino({
   liveliness,
   canFeedNow,
   justGrew,
+  pulseKey,
+  pulseKind,
   onFeed,
 }: {
   stage: Stage;
   liveliness: number;
   canFeedNow: boolean;
   justGrew: boolean;
+  pulseKey: number;
+  pulseKind: 'fed' | 'pet' | null;
   onFeed: () => void;
 }) {
   // Low liveliness reads as "asleep/dim" — never sad or sick. Opacity floors at
   // 0.45 so the dino is always present, just dozing.
   const brightness = 0.45 + liveliness * 0.55;
+  const pulseClass = pulseKind === 'fed' ? 'dino-fed' : pulseKind === 'pet' ? 'dino-pet' : '';
 
   return (
     <button
@@ -31,7 +36,10 @@ export function Dino({
         className="creature-glow transition-opacity duration-700"
         style={{ opacity: brightness }}
       >
-        {dinoArt(stage)}
+        {/* Keyed so each tap remounts this wrapper and replays the one-shot feed animation. */}
+        <span key={pulseKey} className={`inline-block ${pulseClass}`}>
+          {dinoArt(stage)}
+        </span>
       </div>
       {justGrew && (
         <span className="pointer-events-none absolute -top-2 text-lg select-none animate-pulse">
